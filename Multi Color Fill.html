@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Multi Color Fill</title>
+<style>
+:root{--bg:#eef1f6;--fg:#1b2030;--card:#fff;--muted:#626b80;--line:#d9deea;--ink:#2a3350;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141c;--fg:#eef0f7;--card:#1c202c;--muted:#98a1b8;--line:#2c3243;--ink:#c9d2f2;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12141c;--fg:#eef0f7;--card:#1c202c;--muted:#98a1b8;--line:#2c3243;--ink:#c9d2f2;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 "Trebuchet MS",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:20px 16px 28px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:clamp(28px,8vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.sub{margin:0;color:var(--muted);font-size:14px;max-width:46ch}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;padding:8px 14px;font-weight:600}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.lv button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stats{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--muted)}
+.stats b{display:block;font-size:22px;color:var(--fg);font-variant-numeric:tabular-nums}
+#board{--n:14;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:2px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;width:100%;aspect-ratio:1;touch-action:manipulation}
+.c{display:grid;place-items:center;border-radius:4px;transition:background-color .18s;font-size:calc(min(92vw,540px)/var(--n)*.5);color:rgba(0,0,0,.5);user-select:none}
+#pal{display:flex;gap:10px;justify-content:center}
+#pal button{width:clamp(44px,13vw,60px);aspect-ratio:1;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 2px var(--line);font-size:20px;color:rgba(0,0,0,.55);padding:0}
+#pal button:disabled{opacity:.28;cursor:not-allowed}
+#msg{margin:0;min-height:1.5em;font-weight:700;text-align:center}
+label{font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center;margin-left:auto}
+#win{position:fixed;inset:0;z-index:10;display:none;place-items:center;padding:20px;background:rgba(10,12,20,.55);overflow:hidden}
+#win.on{display:grid;animation:fade .25s}
+#win .box{position:relative;z-index:1;text-align:center;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:20px;padding:28px 32px;max-width:320px;animation:pop .6s cubic-bezier(.34,1.56,.64,1)}
+#win .em{font-size:56px;display:block;animation:bounce 1s ease-in-out .5s infinite}
+#win h2{margin:6px 0 4px;font-size:30px;letter-spacing:-.02em}
+#win p{margin:0 0 16px;color:var(--muted)}
+.cf{position:absolute;top:-20px;width:10px;height:14px;border-radius:2px;animation:fall linear forwards}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{transform:scale(.3) rotate(-8deg);opacity:0}}
+@keyframes bounce{50%{transform:translateY(-10px) scale(1.1)}}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+@media (prefers-reduced-motion:reduce){.c{transition:none}#win.on,#win .box,#win .em{animation:none}.cf{display:none}}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Multi Color Fill</h1>
+    <p class="sub">Comece pelo canto superior esquerdo. Escolha uma cor para pintar sua região e cubra o tabuleiro inteiro com uma só cor antes de os movimentos acabarem.</p>
+  </div>
+  <div class="row lv" id="lv"></div>
+  <div class="stats">
+    <span>Movimentos<b id="mv"></b></span>
+    <span>Preenchido<b id="pc"></b></span>
+    <span>Melhor<b id="bs"></b></span>
+  </div>
+  <div id="board" aria-label="Tabuleiro"></div>
+  <div id="pal"></div>
+  <p id="msg" role="status"></p>
+  <div class="row">
+    <button id="rs">Reiniciar</button>
+    <button id="ng">Novo jogo</button>
+    <label><input type="checkbox" id="sy"> Mostrar símbolos</label>
+  </div>
+</main>
+<div id="win" role="dialog" aria-label="Vitória"><div class="box"><span class="em">🎉</span><h2>Você venceu!</h2><p id="wt"></p><button id="wb">Jogar de novo</button></div></div>
+<script>
+const COLORS=["#e5484d","#f5c518","#30a46c","#3e63dd","#8e4ec6","#ff7ac6"],SYM=["●","▲","■","◆","★","✚"];
+const LV={easy:{n:10,k:5,m:18,name:"Fácil"},mid:{n:14,k:6,m:25,name:"Médio"},hard:{n:18,k:6,m:34,name:"Difícil"}};
+let lv="mid",g=[],start=[],moves=0,over=false,won=false;
+const $=s=>document.querySelector(s),boardEl=$("#board"),palEl=$("#pal");
+
+function best(){try{return JSON.parse(localStorage.getItem("mcf-best")||"{}")}catch(e){return{}}}
+function saveBest(v){try{const b=best();if(!b[lv]||v<b[lv]){b[lv]=v;localStorage.setItem("mcf-best",JSON.stringify(b))}}catch(e){}}
+
+function region(){
+  const n=LV[lv].n,c=g[0],seen=new Set([0]),st=[0];
+  while(st.length){
+    const i=st.pop(),x=i%n,y=(i/n)|0;
+    for(const j of [x>0?i-1:-1,x<n-1?i+1:-1,y>0?i-n:-1,y<n-1?i+n:-1]){
+      if(j>=0&&!seen.has(j)&&g[j]===c){seen.add(j);st.push(j)}
+    }
+  }
+  return seen;
+}
+
+function build(){
+  const {n,k}=LV[lv];
+  boardEl.style.setProperty("--n",n);
+  boardEl.innerHTML="";
+  for(let i=0;i<n*n;i++){const d=document.createElement("div");d.className="c";boardEl.appendChild(d)}
+  palEl.innerHTML="";
+  for(let c=0;c<k;c++){
+    const b=document.createElement("button");
+    b.style.background=COLORS[c];b.textContent=SYM[c];
+    b.setAttribute("aria-label","Cor "+(c+1));
+    b.onclick=()=>pick(c);
+    palEl.appendChild(b);
+  }
+  const L=$("#lv");L.innerHTML="";
+  for(const key in LV){
+    const b=document.createElement("button");
+    b.textContent=LV[key].name;b.setAttribute("aria-pressed",key===lv);
+    b.onclick=()=>{lv=key;newGame()};
+    L.appendChild(b);
+  }
+}
+
+function render(){
+  const {n,m}=LV[lv],show=$("#sy").checked,cells=boardEl.children;
+  for(let i=0;i<n*n;i++){cells[i].style.backgroundColor=COLORS[g[i]];cells[i].textContent=show?SYM[g[i]]:""}
+  [...palEl.children].forEach((b,c)=>b.disabled=over||c===g[0]);
+  const size=region().size,left=m-moves;
+  $("#mv").textContent=moves+" / "+m;
+  $("#pc").textContent=Math.round(size/(n*n)*100)+"%";
+  $("#bs").textContent=best()[lv]||"–";
+  $("#msg").textContent=won?"Você venceu em "+moves+" movimentos!":over?"Acabaram os movimentos. Tente de novo!":left<=3?"Restam "+left+" movimentos.":"";
+}
+
+function pick(c){
+  if(over||c===g[0])return;
+  region().forEach(i=>g[i]=c);
+  moves++;
+  const n=LV[lv].n;
+  if(region().size===n*n){won=over=true;saveBest(moves);celebrate()}
+  else if(moves>=LV[lv].m)over=true;
+  render();
+}
+
+function newGame(){
+  const {n,k}=LV[lv];
+  start=Array.from({length:n*n},()=>Math.random()*k|0);
+  build();reset();
+}
+function reset(){hideWin();g=start.slice();moves=0;over=won=false;render()}
+function celebrate(){
+  setTimeout(()=>{
+    if(!won)return;
+    const w=$("#win");
+    $("#wt").textContent="Você cobriu o tabuleiro em "+moves+" movimentos.";
+    w.classList.add("on");
+    for(let i=0;i<60;i++){
+      const s=document.createElement("span");s.className="cf";
+      s.style.cssText="left:"+Math.random()*100+"%;background:"+COLORS[i%COLORS.length]+";animation-duration:"+(2+Math.random()*2)+"s;animation-delay:"+Math.random()*.8+"s";
+      w.appendChild(s);
+    }
+    $("#wb").focus();
+  },350);
+}
+function hideWin(){const w=$("#win");w.classList.remove("on");w.querySelectorAll(".cf").forEach(e=>e.remove())}
+
+$("#ng").onclick=newGame;
+$("#rs").onclick=reset;
+$("#sy").onchange=render;
+$("#wb").onclick=newGame;
+$("#win").onclick=e=>{if(e.target.id==="win")hideWin()};
+addEventListener("keydown",e=>{const c=+e.key-1;if(c>=0&&c<LV[lv].k)pick(c)});
+newGame();
+</script>
+</body>
+</html>
